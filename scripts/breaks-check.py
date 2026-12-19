@@ -157,12 +157,14 @@ def main():
         return 1
 
     env = dict(os.environ)
-    # One build folder for all breaks of this workspace, so each copy builds only what changed.
+    # One build folder for all breaks of this workspace, so each copy builds only what changed;
+    # under a CARGO_TARGET_DIR the caller set (the container runner's kept cache), else target/.
+    builds = pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or REPO / "target")
     try:
         label = "logbook" if root == REPO else str(root.relative_to(REPO))
     except ValueError:
         label = str(root)
-    env["CARGO_TARGET_DIR"] = str(REPO / "target" / "breaks" / re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_"))
+    env["CARGO_TARGET_DIR"] = str(builds / "breaks" / re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_"))
 
     bad = 0
     for p in patches:

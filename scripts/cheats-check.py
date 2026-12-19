@@ -108,7 +108,8 @@ def main():
         return 1
 
     env = dict(os.environ)
-    env["CARGO_TARGET_DIR"] = str(REPO / "target" / "cheats")
+    # Under a CARGO_TARGET_DIR the caller set (the container runner's kept cache), else target/.
+    env["CARGO_TARGET_DIR"] = str(pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or REPO / "target") / "cheats")
     bad = 0
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
