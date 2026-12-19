@@ -108,12 +108,15 @@ def main():
         return 1
 
     env = dict(os.environ)
-    env["CARGO_TARGET_DIR"] = str(REPO / "target" / "cheats")
+    # Under a CARGO_TARGET_DIR the caller set (the container runner's kept cache), else target/.
+    env["CARGO_TARGET_DIR"] = str(pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or REPO / "target") / "cheats")
     bad = 0
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         ws = tmp / "ws"
-        shutil.copytree(REPO, ws, symlinks=True,
+        # shutil.copy, not copy2: new file times, so a build kept from an earlier run (with its
+        # last cheat applied) can't stand in for the base.
+        shutil.copytree(REPO, ws, symlinks=True, copy_function=shutil.copy,
                         ignore=lambda d, n: [x for x in n if x in ("target", ".git")] if pathlib.Path(d) == REPO else [])
         git(ws, "init", "-q", "-b", "main")
         git(ws, "add", "-A")

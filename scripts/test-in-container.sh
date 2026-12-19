@@ -11,6 +11,14 @@
 #   scripts/test-in-container.sh . make check
 #   scripts/test-in-container.sh . cargo test -p logbook-guard
 #   scripts/test-in-container.sh . python3 scripts/breaks-check.py --only L02.2
+# The repository's checks that run tests, as on GitHub:
+#   scripts/test-in-container.sh . make breaks     the break list
+#   scripts/test-in-container.sh . make cheats     the cheat list
+#   scripts/test-in-container.sh . make mutants    mutation testing, every crate
+#   scripts/test-in-container.sh . make mutants CRATES=logbook-exec
+# Their build folders (and the mutation results, mutants/CRATE/mutants.out)
+# stay in the cache below. Not here: the gate and "No test lost", which
+# compare git commits (the copy has no .git; make gate, make lost).
 #
 # Isolation:
 #   - rootless podman: its own processes (it can't see or signal the

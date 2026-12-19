@@ -74,6 +74,53 @@ def copy_workspace(root, dest):
     shutil.copytree(root, dest, ignore=ignore, symlinks=True)
 
 
+# The paths each break changed, kept in its build folder (which outlives one
+# run in the container runner's cache).
+PATCHED = re.compile(r"^diff --git a/(\S+) b/(\S+)", re.M)
+RECORD = "changed-by-breaks.txt"
+
+
+def package_of(ws, path):
+    """The folder of the package holding path (nearest Cargo.toml with a
+    [package]), or None for files of no package (the workspace's own)."""
+    d = path.parent
+    while True:
+        manifest = d / "Cargo.toml"
+        if manifest.is_file() and re.search(r"^\[package\]", manifest.read_text(encoding="utf-8"), re.M):
+            return d
+        if d == ws or d == d.parent:
+            return None
+        d = d.parent
+
+
+def refresh(ws, record):
+    """New file times for whatever a break ever changed in this build folder.
+    The copy keeps the workspace's old file times, and cargo trusts file times:
+    a crate an earlier break changed would count as built, and this break's
+    tests would run against the earlier break's code. A whole package is
+    refreshed, so a file a break added or deleted counts too. (Cargo.lock and
+    the manifests cargo reads by content, not by time.)"""
+    if not record.is_file():
+        # A build folder without a record was used by something that kept
+        # none (an older break list): anything may be in it, so refresh all.
+        if record.parent.is_dir() and any(record.parent.iterdir()):
+            for f in ws.rglob("*"):
+                if f.is_file() and not f.is_symlink():
+                    os.utime(f)
+        return
+    for rel in sorted(set(record.read_text(encoding="utf-8").split())):
+        path = ws / rel
+        package = package_of(ws, path)
+        files = [path] if path.is_file() else []
+        if package:
+            files += [f for f in package.rglob("*")
+                      if f.is_file() and f.relative_to(package).parts[0] != "target"]
+        for f in files:
+            # Not through a link: it could lead out of the copy.
+            if not f.is_symlink():
+                os.utime(f)
+
+
 def run(cmd, cwd, env):
     p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False)
     return p.returncode, p.stdout + p.stderr
@@ -97,9 +144,17 @@ def judge(patch, root, claims, env):
     with tempfile.TemporaryDirectory() as tmp:
         ws = pathlib.Path(tmp) / "ws"
         copy_workspace(root, ws)
+        record = pathlib.Path(env["CARGO_TARGET_DIR"]) / RECORD
+        refresh(ws, record)
         code, out = run(["git", "apply", "--check", str(patch)], ws, env)
         if code != 0:
             return "stale", out.strip().splitlines()[-1] if out.strip() else "does not apply"
+        # Recorded before anything is built, so even a run cut short leaves
+        # no build of this break that a later copy could take for its own.
+        record.parent.mkdir(parents=True, exist_ok=True)
+        with record.open("a", encoding="utf-8") as f:
+            for pair in PATCHED.findall(text):
+                f.write("\n".join(pair) + "\n")
         run(["git", "apply", str(patch)], ws, env)
 
         how = h["Caught-by"]
@@ -157,12 +212,16 @@ def main():
         return 1
 
     env = dict(os.environ)
-    # One build folder for all breaks of this workspace, so each copy builds only what changed.
+    # One build folder for all breaks of this workspace (the outside crates are built once); for
+    # this repository under a CARGO_TARGET_DIR the caller set (the container runner's kept
+    # cache), else, and for other roots (the self-test's scratch copies), under target/.
+    caller = os.environ.get("CARGO_TARGET_DIR")
+    builds = pathlib.Path(caller) if caller and root == REPO else REPO / "target"
     try:
         label = "logbook" if root == REPO else str(root.relative_to(REPO))
     except ValueError:
         label = str(root)
-    env["CARGO_TARGET_DIR"] = str(REPO / "target" / "breaks" / re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_"))
+    env["CARGO_TARGET_DIR"] = str(builds / "breaks" / re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_"))
 
     bad = 0
     for p in patches:

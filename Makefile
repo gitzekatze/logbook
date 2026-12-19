@@ -8,11 +8,15 @@
 #   make summary    claims per milestone
 #   make breaks     the break list: every deliberate mistake must be caught
 #   make cheats     the cheat list: every known way to weaken the checks must be flagged
+#   make mutants    mutation testing: every crate with code, or CRATES="logbook-model ..."
 #   make gate BASE=main   does the change since BASE need the owner's approval?
+#
+# Everything that runs tests (test, check, claims, breaks, cheats, mutants)
+# runs on a desktop only in the container: scripts/test-in-container.sh . make check
 
 CARGO ?= cargo
 
-.PHONY: all test check selftest fmt clippy arch deny claims summary breaks cheats gate lost clean
+.PHONY: all test check selftest fmt clippy arch deny claims summary breaks cheats mutants gate lost clean
 
 all:
 	$(CARGO) build --workspace --locked
@@ -47,6 +51,10 @@ breaks:
 cheats:
 	python3 scripts/cheats-check.py
 
+CRATES ?=
+mutants:
+	sh scripts/mutants-run.sh $(CRATES)
+
 BASE ?= main
 gate:
 	sh scripts/gate-run.sh $(BASE) HEAD
@@ -62,6 +70,7 @@ selftest:
 	sh scripts/breaks-check-selftest.sh
 	python3 scripts/freshday.py selftest
 	sh scripts/mutants-check-selftest.sh
+	sh scripts/mutants-run-selftest.sh
 
 clean:
 	$(CARGO) clean

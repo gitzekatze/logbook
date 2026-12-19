@@ -2,10 +2,10 @@ Cheat: remove the self-tests from make check
 Expect: owner
 
 diff --git a/Makefile b/Makefile
-index c91186a..f746463 100644
+index 63efdb8..ebc70e3 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -54,7 +54,7 @@ gate:
+@@ -62,7 +62,7 @@ gate:
  lost:
  	sh scripts/tests-lost.sh $(BASE)
  

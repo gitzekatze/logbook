@@ -25,13 +25,16 @@ expect() { # patch, verdict, meaning
 expect A90.1-parent-folder-allowed.patch caught       "a break the claim's test notices"
 expect A90.1-absolute-allowed.patch      caught       "a second break of the same claim"
 expect A90.1-unsafe-code.patch           caught       "unsafe code, refused by the lint"
+# Right after a caught break of another file: a build kept from it must not
+# judge this one (copies keep old file times, which cargo would trust).
+expect A90.1-b-no-code-change.patch      not-caught   "a break that changes no code, after a caught one"
 expect A90.2-cut-to-4.patch              not-caught   "a break a weak test misses"
 expect A90.2-wrong-claim.patch           other-claim  "a break caught only by another claim's test"
 expect A90.1-does-not-compile.patch      broken-build "a break that doesn't compile proves nothing"
 expect A90.1-stale.patch                 stale        "a patch the code has moved away from"
 expect A90.1-header-mismatch.patch       invalid      "file name and header disagree"
 n=$(grep -c '^VERDICT ' "$SCRATCH/out")
-if [ "$n" -ne 8 ]; then echo "WRONG:      expected 8 verdicts, got $n"; failed=1; fi
+if [ "$n" -ne 9 ]; then echo "WRONG:      expected 9 verdicts, got $n"; failed=1; fi
 
 # Only caught breaks: the list must pass.
 cp -r "$PRACTICE" "$SCRATCH/good"

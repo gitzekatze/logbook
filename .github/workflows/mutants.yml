@@ -1,9 +1,11 @@
 # Mutation testing (build plan V10) on GitHub's runners: cargo-mutants makes
 # small deliberate changes to the code, and the tests must notice each one.
 # On a pull request it tests the crates whose code changed; on main and by
-# hand, every crate with code. scripts/mutants-check.py then holds each crate
-# to its threshold (verify/mutation.toml) and fails on any survivor that
-# isn't accepted with a reason (verify/mutants-accepted.toml).
+# hand, every crate with code. The run itself is scripts/mutants-run.sh, the
+# same one the container runner uses (make mutants): cargo-mutants, then
+# scripts/mutants-check.py holds each crate to its threshold
+# (verify/mutation.toml) and fails on any survivor that isn't accepted with a
+# reason (verify/mutants-accepted.toml).
 name: Mutation testing
 
 on:
@@ -15,6 +17,7 @@ on:
       - "verify/mutation.toml"
       - "verify/mutants-accepted.toml"
       - "scripts/mutants-check.py"
+      - "scripts/mutants-run.sh"
       - ".github/workflows/mutants.yml"
   push:
     branches: [main]
@@ -55,43 +58,33 @@ jobs:
         run: |
           # On a pull request: the crates whose code changed, or every crate
           # when the mutation setup itself changed. Otherwise every crate.
-          all=$(ls crates)
-          changed=$all
+          # scripts/mutants-run.sh leaves out crates with no code.
+          list=all
           if [ "$EVENT" = pull_request ]; then
             files=$(git diff --name-only "origin/$BASE_REF...HEAD")
-            if ! echo "$files" | grep -qE '^(verify/mutation\.toml|verify/mutants-accepted\.toml|scripts/mutants-check\.py|\.github/workflows/mutants\.yml)$'; then
-              changed=$(echo "$files" | sed -n 's|^crates/\([^/]*\)/.*\.rs$|\1|p' | sort -u)
+            # grep reads a here-string, not a pipe: with pipefail, grep -q
+            # ending early could fail echo and flip the answer.
+            if ! grep -qE '^(verify/mutation\.toml|verify/mutants-accepted\.toml|scripts/mutants-check\.py|scripts/mutants-run\.sh|\.github/workflows/mutants\.yml)$' <<< "$files"; then
+              list=""
+              for c in $(echo "$files" | sed -n 's|^crates/\([^/]*\)/.*\.rs$|\1|p' | sort -u); do
+                # A crate the change deletes has nothing to mutate.
+                if [ -d "crates/$c" ]; then list="$list $c"; fi
+              done
+              list=${list:-none}
             fi
           fi
-          list=""
-          for c in $changed; do
-            # A crate whose only code is a doc comment has nothing to mutate.
-            if grep -rqsE '^\s*(pub\s+)?(fn|impl|struct|enum|const)\b' "crates/$c/src"; then list="$list $c"; fi
-          done
           echo "crates=$list" >> "$GITHUB_OUTPUT"
-          echo "Crates to mutate:${list:- none (no crate code changed)}" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Mutants
-        if: steps.crates.outputs.crates != ''
+          echo "Crates to mutate: $list" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Mutants, then the mutation check - thresholds met, every survivor fixed or accepted
+        if: steps.crates.outputs.crates != 'none'
         env:
           CRATES: ${{ steps.crates.outputs.crates }}
         run: |
-          for c in $CRATES; do
-            set +e
-            mkdir -p "target/mutants/$c"
-            # Every test of the workspace judges each mutant: a crate is often
-            # tested by another one's spec (the model by the store's, for example).
-            cargo mutants --package "$c" --test-workspace=true --jobs 3 --output "target/mutants/$c"
-            rc=$?
-            set -e
-            # 0 all caught, 2 some missed, 3 some timed out: the check below judges.
-            # Anything else (4: the unchanged code fails its tests) is a failure.
-            case $rc in 0|2|3) ;; *) echo "cargo-mutants on $c ended with $rc"; exit 1 ;; esac
-          done
-      - name: Mutation check - thresholds met, every survivor fixed or accepted
-        if: steps.crates.outputs.crates != ''
-        run: python3 scripts/mutants-check.py target/mutants/*
+          # CRATES is a space-separated list of crate names: split on purpose.
+          # shellcheck disable=SC2086
+          if [ "$CRATES" = all ]; then sh scripts/mutants-run.sh; else sh scripts/mutants-run.sh $CRATES; fi
       - name: Keep the results
-        if: always() && steps.crates.outputs.crates != ''
+        if: always() && steps.crates.outputs.crates != 'none'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutants
