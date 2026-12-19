@@ -70,6 +70,7 @@ selftest:
 	sh scripts/breaks-check-selftest.sh
 	python3 scripts/freshday.py selftest
 	sh scripts/mutants-check-selftest.sh
+	sh scripts/mutants-run-selftest.sh
 
 clean:
 	$(CARGO) clean

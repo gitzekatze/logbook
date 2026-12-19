@@ -1,6 +1,9 @@
 #!/bin/sh
-# Mutation testing (build plan V10), the same run on GitHub and in the
-# container (scripts/test-in-container.sh WORKTREE make mutants):
+# Mutation testing (build plan V10), the same script on GitHub and in the
+# container (scripts/test-in-container.sh WORKTREE make mutants). The
+# container has less memory per mutant (its 10 GiB cap): a test killed for
+# memory or slowed into a timeout counts as caught there, so GitHub's run is
+# the one that counts.
 #
 #   scripts/mutants-run.sh [CRATE ...]
 #
@@ -9,7 +12,8 @@
 # a crate is often tested by another one's spec (the model by the store's).
 # Without CRATE: every crate with code. A named crate must exist (a typo must
 # not pass as "nothing to mutate"); a crate whose only code is a doc comment
-# has nothing to mutate and is left out.
+# has nothing to mutate and is left out. Its own test:
+# scripts/mutants-run-selftest.sh.
 #
 # Results: ${CARGO_TARGET_DIR:-target}/mutants/CRATE/mutants.out (in the
 # container runner that is its kept build cache, so they outlive the run).
@@ -28,7 +32,7 @@ jobs=${MUTANTS_JOBS:-3}
 list=""
 for c in "$@"; do
     [ -d "crates/$c" ] || { echo "not a crate: $c" >&2; exit 2; }
-    if grep -rqsE '^\s*(pub\s+)?(fn|impl|struct|enum|const)\b' "crates/$c/src"; then list="$list $c"; fi
+    if grep -rqsE '^\s*(pub(\([^)]*\))?\s+)?(fn|impl|struct|enum|const)\b' "crates/$c/src"; then list="$list $c"; fi
 done
 if [ -z "$list" ]; then
     echo "Crates to mutate: none (no crate code)"

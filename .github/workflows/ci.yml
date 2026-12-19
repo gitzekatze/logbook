@@ -48,6 +48,8 @@ jobs:
         run: sh scripts/breaks-check-selftest.sh
       - name: Mutation check tells survivors, thresholds and stale entries apart
         run: sh scripts/mutants-check-selftest.sh
+      - name: Mutation run picks the crates and stops on a broken baseline
+        run: sh scripts/mutants-run-selftest.sh
       - name: Fresh days - same seed same day, every broken reader noticed
         run: python3 scripts/freshday.py selftest
       - name: Cheat list - the gate flags every known way to weaken the checks

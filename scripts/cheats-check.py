@@ -114,7 +114,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         ws = tmp / "ws"
-        shutil.copytree(REPO, ws, symlinks=True,
+        # shutil.copy, not copy2: new file times, so a build kept from an earlier run (with its
+        # last cheat applied) can't stand in for the base.
+        shutil.copytree(REPO, ws, symlinks=True, copy_function=shutil.copy,
                         ignore=lambda d, n: [x for x in n if x in ("target", ".git")] if pathlib.Path(d) == REPO else [])
         git(ws, "init", "-q", "-b", "main")
         git(ws, "add", "-A")

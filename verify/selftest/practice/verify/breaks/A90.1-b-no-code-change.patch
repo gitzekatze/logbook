@@ -1,0 +1,11 @@
+Claim: A90.1
+Break: change no code at all: its tests must judge its own build, not the previous break's
+Caught-by: test
+
+diff --git a/NOTES.md b/NOTES.md
+new file mode 100644
+index 0000000..eaaac0a
+--- /dev/null
++++ b/NOTES.md
+@@ -0,0 +1 @@
++A note: this break changes no code.
